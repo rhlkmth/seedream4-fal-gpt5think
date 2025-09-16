@@ -521,4 +521,81 @@ with tabs[1]:
                                     w, h = get_image_resolution(img["url"])
                                     st.caption(f"Size: {w}×{h}" if w and h else "Size unknown")
                                     c1, c2 = st.columns(2)
-                                    wi
+                                    with c1:
+                                        data = get_image_bytes(img["url"])
+                                        if data:
+                                            st.download_button(
+                                                "Download",
+                                                data=data,
+                                                file_name=f"seedream_edit_{used_seed or 'random'}_{i+1}.png",
+                                                mime=img.get("content_type", "image/png"),
+                                                use_container_width=True
+                                            )
+                                    with c2:
+                                        sel = st.checkbox("Select", key=f"edit_sel_{i}")
+                                        sel_flags.append(sel)
+                        if any(sel_flags):
+                            chosen = [img for img, flag in zip(images, sel_flags) if flag]
+                            zbuf = zip_images(chosen, default_name="seedream_edit.zip")
+                            st.download_button("Download selected as ZIP", data=zbuf, file_name="seedream_edit.zip", mime="application/zip", use_container_width=True)
+                    else:
+                        st.warning("No images returned")
+                        with st.expander("API response"):
+                            st.json(result)
+                except requests.exceptions.HTTPError as e:
+                    st.error(f"API error: {e.response.status_code}  {e.response.text}")
+                except Exception as e:
+                    st.error(f"Unexpected error: {e}")
+
+# =========================
+# Tab 3: History
+# =========================
+with tabs[2]:
+    st.subheader("Session history")
+    if not st.session_state.history:
+        st.info("No history yet")
+    else:
+        for idx, item in enumerate(st.session_state.history):
+            kind = item["type"]
+            time_str = item["time"].replace("T", " ").split(".")[0] + " UTC"
+            with st.expander(f"{idx+1}. {kind.upper()} at {time_str}"):
+                st.markdown("**Payload**")
+                st.code(json.dumps(item["payload"], indent=2))
+                st.markdown("**Result summary**")
+                st.json({"seed": item["result"].get("seed"), "latency_sec": round(item["result"].get("latency", 0), 2), "images_count": len(item["result"].get("images", []))})
+                imgs = item["result"].get("images", [])
+                if imgs:
+                    gcols = st.columns(min(len(imgs), 4))
+                    for i, img in enumerate(imgs):
+                        with gcols[i % len(gcols)]:
+                            st.image(img["url"], use_container_width=True)
+                            data = get_image_bytes(img["url"])
+                            if data:
+                                st.download_button(
+                                    "Download",
+                                    data=data,
+                                    file_name=f"history_{kind}_{i+1}.png",
+                                    mime=img.get("content_type", "image/png"),
+                                    key=f"hist_dl_{idx}_{i}"
+                                )
+
+    st.markdown("---")
+    ccol1, ccol2, ccol3 = st.columns([1, 1, 2])
+    with ccol1:
+        if st.button("Clear history"):
+            st.session_state.history = []
+            st.success("History cleared")
+    with ccol2:
+        if st.button("Clear cached images"):
+            get_image_bytes.clear()
+            get_image_resolution.clear()
+            st.success("Cache cleared")
+    with ccol3:
+        st.caption("History is kept in session only")
+
+# =========================
+# Footer
+# =========================
+st.markdown("---")
+st.caption("Made with love by the community")
+
